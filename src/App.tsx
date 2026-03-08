@@ -356,6 +356,7 @@ export default function App() {
         {activeView === "map" ? (
           <MapPage
             listings={filteredListings}
+            allListings={allListings}
             filters={filters}
             districtOptions={districtOptions}
             onFiltersChange={setFilters}

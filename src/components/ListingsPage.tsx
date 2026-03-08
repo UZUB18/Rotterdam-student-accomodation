@@ -33,6 +33,13 @@ export function ListingsPage({
   onFavorite,
   onOpenLink
 }: ListingsPageProps) {
+  function handleShareWhatsApp(listing: AccommodationListing) {
+    const text = `*${listing.title}*\nPrice: ${formatCurrency(listing.monthlyRent)}\nLink: ${listing.sourceUrl || "No link provided"}`;
+    // Using web.whatsapp.com directly targets the browser web interface, avoiding the wa.me interstitial page that can hang.
+    const url = `https://web.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    onOpenLink(url);
+  }
+
   return (
     <section className="page-section">
       <div className="page-head">
@@ -136,6 +143,12 @@ export function ListingsPage({
               <div className="card-actions">
                 <button type="button" onClick={() => onEdit(listing)}>
                   Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShareWhatsApp(listing)}
+                >
+                  Share
                 </button>
                 <button
                   type="button"

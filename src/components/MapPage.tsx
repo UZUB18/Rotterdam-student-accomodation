@@ -13,11 +13,12 @@ import type { AccommodationListing, ListingFilters } from "../types";
 
 const ROTTERDAM_CENTER: LatLngExpression = [51.9244, 4.4777];
 
-function markerIcon(selected: boolean, favorite: boolean) {
+function markerIcon(selected: boolean, favorite: boolean, isFiltered: boolean) {
   const classNames = [
     "map-pin",
     selected ? "selected" : "",
-    favorite ? "favorite" : ""
+    favorite ? "favorite" : "",
+    !isFiltered ? "faded" : ""
   ]
     .filter(Boolean)
     .join(" ");
@@ -51,6 +52,7 @@ function MapViewportSync({
 
 interface MapPageProps {
   listings: AccommodationListing[];
+  allListings: AccommodationListing[];
   filters: ListingFilters;
   districtOptions: string[];
   onFiltersChange: (filters: ListingFilters) => void;
@@ -60,45 +62,59 @@ interface MapPageProps {
 
 export function MapPage({
   listings,
+  allListings,
   filters,
   districtOptions,
   onFiltersChange,
   onEdit,
   onOpenLink
 }: MapPageProps) {
-  const mappableListings = listings.filter(
+  const mappableFilteredListings = listings.filter(
     (listing) => listing.latitude !== null && listing.longitude !== null
   );
-  const [selectedId, setSelectedId] = useState<number | null>(
-    mappableListings[0]?.id ?? null
+  
+  const mappableAllListings = allListings.filter(
+    (listing) => listing.latitude !== null && listing.longitude !== null
   );
+
+  const [selectedId, setSelectedId] = useState<number | null>(
+    mappableFilteredListings[0]?.id ?? mappableAllListings[0]?.id ?? null
+  );
+
   const selectedListing =
-    mappableListings.find((listing) => listing.id === selectedId) ??
-    mappableListings[0] ??
+    mappableAllListings.find((listing) => listing.id === selectedId) ??
+    mappableFilteredListings[0] ??
+    mappableAllListings[0] ??
     null;
 
   useEffect(() => {
-    if (!mappableListings.length) {
+    // If we have filtered results and the current selection isn't one of them,
+    // optionally auto-select the first filtered one. 
+    // But maybe we want to keep selection if the user explicitly clicked a faded marker.
+    // For now, let's just ensure selectedId is valid.
+    if (!mappableAllListings.length) {
       setSelectedId(null);
       return;
     }
 
-    const stillVisible = mappableListings.some(
+    const stillExists = mappableAllListings.some(
       (listing) => listing.id === selectedId
     );
-    if (!stillVisible) {
-      setSelectedId(mappableListings[0].id);
+    if (!stillExists && mappableFilteredListings.length > 0) {
+      setSelectedId(mappableFilteredListings[0].id);
     }
-  }, [mappableListings, selectedId]);
+  }, [mappableFilteredListings, mappableAllListings, selectedId]);
+
+  const filteredIds = new Set(listings.map(l => l.id));
 
   return (
     <section className="page-section">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Map</p>
-          <h2>See where every option sits in Rotterdam</h2>
+          <p className="eyebrow">Map Explorer</p>
+          <h2>Rotterdam Accommodation Map</h2>
           <p className="muted">
-            Pins and sidebar cards always reflect the same local filter state.
+            Viewing all tracked pins. Bright pins match your current filters.
           </p>
         </div>
       </div>
@@ -114,13 +130,14 @@ export function MapPage({
           <div className="panel-head">
             <h3>Visible results</h3>
             <span>
-              {mappableListings.length} pinned / {listings.length} total
+              {mappableFilteredListings.length} filtered / {allListings.length} total
             </span>
           </div>
 
           {listings.length === 0 ? (
             <div className="empty-state">
               <p>No listings match the current filters.</p>
+              <p className="muted">Displaying all saved locations on the map.</p>
             </div>
           ) : (
             <div className="map-list">
@@ -150,7 +167,7 @@ export function MapPage({
                     </div>
                     <div className="compact-meta">
                       <span>{formatCurrency(listing.monthlyRent)}</span>
-                      <span>{hasCoordinates ? "Pinned" : "Missing map pin"}</span>
+                      <span>{hasCoordinates ? "Pinned" : "No pin"}</span>
                     </div>
                   </button>
                 );
@@ -160,71 +177,69 @@ export function MapPage({
         </aside>
 
         <section className="panel map-panel">
-          {mappableListings.length === 0 ? (
-            <div className="empty-state map-empty">
-              <p>
-                None of the filtered listings have coordinates yet. Open a
-                listing and use the address fields to trigger geocoding.
-              </p>
-            </div>
-          ) : (
-            <MapContainer
-              center={
-                selectedListing &&
-                selectedListing.latitude !== null &&
-                selectedListing.longitude !== null
-                  ? [selectedListing.latitude, selectedListing.longitude]
-                  : ROTTERDAM_CENTER
-              }
-              zoom={12}
-              className="leaflet-map"
-            >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              <MapViewportSync listing={selectedListing} />
+          <MapContainer
+            center={
+              selectedListing &&
+              selectedListing.latitude !== null &&
+              selectedListing.longitude !== null
+                ? [selectedListing.latitude, selectedListing.longitude]
+                : ROTTERDAM_CENTER
+            }
+            zoom={12}
+            className="leaflet-map"
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            <MapViewportSync listing={selectedListing} />
 
-              {mappableListings.map((listing) => (
-                <Marker
-                  key={listing.id}
-                  position={[listing.latitude!, listing.longitude!]}
-                  icon={markerIcon(
-                    selectedListing?.id === listing.id,
-                    listing.isFavorite
-                  )}
-                  eventHandlers={{
-                    click: () => setSelectedId(listing.id)
-                  }}
-                >
-                  <Popup>
-                    <div className="popup-card">
-                      <strong>{listing.title}</strong>
-                      <p>{formatCurrency(listing.monthlyRent)}</p>
-                      <p>
-                        {compactAddress([
-                          listing.addressLine,
-                          listing.district,
-                          listing.city
-                        ])}
-                      </p>
-                      <div className="popup-actions">
-                        <button type="button" onClick={() => onEdit(listing)}>
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenLink(listing.sourceUrl)}
-                          disabled={!listing.sourceUrl}
-                        >
-                          Open source
-                        </button>
-                      </div>
+            {mappableAllListings.map((listing) => (
+              <Marker
+                key={listing.id}
+                position={[listing.latitude!, listing.longitude!]}
+                icon={markerIcon(
+                  selectedListing?.id === listing.id,
+                  listing.isFavorite,
+                  filteredIds.has(listing.id)
+                )}
+                eventHandlers={{
+                  click: () => setSelectedId(listing.id)
+                }}
+              >
+                <Popup>
+                  <div className="popup-card">
+                    <strong>{listing.title}</strong>
+                    <p>{formatCurrency(listing.monthlyRent)}</p>
+                    <p>
+                      {compactAddress([
+                        listing.addressLine,
+                        listing.district,
+                        listing.city
+                      ])}
+                    </p>
+                    <div className="popup-actions">
+                      <button type="button" onClick={() => onEdit(listing)}>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenLink(listing.sourceUrl)}
+                        disabled={!listing.sourceUrl}
+                      >
+                        Open source
+                      </button>
                     </div>
-                  </Popup>
-                </Marker>
-              ))}
-            </MapContainer>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+          
+          {mappableAllListings.length === 0 && (
+            <div className="empty-state" style={{ marginTop: '1rem' }}>
+              <p className="muted">No pins available. Add coordinates to a listing to see it here.</p>
+            </div>
           )}
         </section>
       </div>

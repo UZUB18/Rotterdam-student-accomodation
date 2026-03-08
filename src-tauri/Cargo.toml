@@ -3,6 +3,7 @@ name = "rotterdam-accommodation-tracker"
 version = "0.1.0"
 description = "Local desktop tracker for Rotterdam accommodation research"
 edition = "2021"
+default-run = "rotterdam-accommodation-tracker"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
